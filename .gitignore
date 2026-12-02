@@ -1,0 +1,13 @@
+/vendor/
+/.env
+*.sqlite
+/.phpunit.cache/
+/.php-cs-fixer.cache
+/debian/rb-webhook-acceptor*/
+/debian/.debhelper/
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper.log
+/debian/debhelper-build-stamp
+/.build/
+/debian/*.debhelper

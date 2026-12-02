@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+if [ -f /usr/share/debconf/confmodule ]; then
+    . /usr/share/debconf/confmodule
+fi
+
+if [ -f /usr/share/dbconfig-common/dpkg/postrm ]; then
+    . /usr/share/dbconfig-common/dpkg/postrm
+    dbc_go rb-webhook-acceptor "$@"
+fi
+
+if [ "$1" = "purge" ]; then
+    rm -f /etc/rb-webhook-acceptor/.env /etc/rb-webhook-acceptor/acceptor.key
+    rmdir /etc/rb-webhook-acceptor 2>/dev/null || true
+    rm -rf /var/lib/rb-webhook-acceptor
+fi
+
+#DEBHELPER#
+
+exit 0

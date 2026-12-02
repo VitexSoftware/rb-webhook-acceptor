@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="console-application">
+  <id>eu.multiflexi.rb_webhook_acceptor</id>
+  <name>RB Webhook Acceptor</name>
+  <summary>Receive Raiffeisenbank Premium API webhooks for MultiFlexi</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      The acceptor receives webhook notifications of the Raiffeisenbank Premium API,
+      downloads the new transactions of the notified account and stores each of them as a
+      change event. multiflexi-eventor turns the events into MultiFlexi jobs, for example
+      importing an incoming payment into the accounting system right away.
+    </p>
+    <p>
+      Client certificates are stored encrypted. The Security token configured in the RB
+      developer portal authenticates every call.
+    </p>
+  </description>
+  <categories>
+    <category>Office</category>
+    <category>Finance</category>
+  </categories>
+  <url type="homepage">https://github.com/VitexSoftware/rb-webhook-acceptor</url>
+  <developer id="cz.vitexsoftware">
+    <name>Vítězslav Dvořák</name>
+  </developer>
+  <provides>
+    <binary>rb-webhook-acceptor</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-02"/>
+  </releases>
+</component>

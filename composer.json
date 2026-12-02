@@ -1,0 +1,39 @@
+{
+    "name": "vitexsoftware/rb-webhook-acceptor",
+    "description": "Raiffeisenbank Premium API webhook acceptor for MultiFlexi",
+    "license": "MIT",
+    "type": "project",
+    "authors": [
+        {
+            "name": "Vítězslav Dvořák",
+            "email": "info@vitexsoftware.cz"
+        }
+    ],
+    "require": {
+        "php": ">=8.1",
+        "ext-json": "*",
+        "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-sodium": "*",
+        "vitexsoftware/ease-core": "^1.48",
+        "vitexsoftware/rbczpremiumapi": "^1.6"
+    },
+    "require-dev": {
+        "ergebnis/php-cs-fixer-config": "^6.61",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "phpunit/phpunit": "*",
+        "robmorgan/phinx": "*"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "autoload": {
+        "psr-4": {
+            "VitexSoftware\\Raiffeisenbank\\Acceptor\\": "src/Acceptor/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "VitexSoftware\\Raiffeisenbank\\Acceptor\\Test\\": "tests/"
+        }
+    }
+}

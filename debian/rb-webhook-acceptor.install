@@ -1,0 +1,7 @@
+src/webhook.php                  usr/share/rb-webhook-acceptor
+src/Acceptor/*.php               usr/lib/rb-webhook-acceptor/Acceptor
+db/migrations/*                  usr/lib/rb-webhook-acceptor/db/migrations
+phinx-adapter.php                usr/lib/rb-webhook-acceptor
+bin/rb-webhook-acceptor          usr/bin
+debian/conf/rb-webhook-acceptor.conf  etc/apache2/conf-available
+debian/eu.multiflexi.rb_webhook_acceptor.metainfo.xml  usr/share/metainfo

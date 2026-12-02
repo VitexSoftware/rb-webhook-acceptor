@@ -1,0 +1,57 @@
+Source: rb-webhook-acceptor
+Section: web
+Priority: optional
+Maintainer: CyberVitexus <info@vitexsoftware.cz>
+Build-Depends: debhelper-compat (= 13), jq
+Standards-Version: 4.7.0
+Homepage: https://github.com/VitexSoftware/rb-webhook-acceptor
+Rules-Requires-Root: no
+
+Package: rb-webhook-acceptor
+Architecture: all
+Multi-Arch: foreign
+Pre-Depends: dbconfig-common, php-cakephp-phinx
+Depends: ${misc:Depends},
+         php-cli,
+         php-vitexsoftware-ease-core,
+         php-vitexsoftware-rbczpremiumapi (>= 1.7.0),
+         rb-webhook-acceptor-sqlite | rb-webhook-acceptor-mysql | rb-webhook-acceptor-pgsql
+Recommends: apache2 | httpd, libapache2-mod-php | php-fpm
+Suggests: multiflexi-eventor
+Description: Raiffeisenbank Premium API webhook acceptor
+ Receives webhook notifications of the Raiffeisenbank (RB) Premium API,
+ downloads the new transactions of the notified account through the
+ Premium API and stores each of them as a change event that
+ multiflexi-eventor turns into MultiFlexi jobs.
+ .
+ Client certificates are kept encrypted in the database; the Security
+ token configured in the RB developer portal authenticates each call.
+
+Package: rb-webhook-acceptor-sqlite
+Architecture: all
+Multi-Arch: foreign
+Pre-Depends: dbconfig-sqlite3, php-sqlite3, sqlite3
+Depends: ${misc:Depends}, rb-webhook-acceptor
+Conflicts: rb-webhook-acceptor-mysql, rb-webhook-acceptor-pgsql
+Description: SQLite database for the RB webhook acceptor
+ Mandatory dependencies to run rb-webhook-acceptor on SQLite.
+
+Package: rb-webhook-acceptor-mysql
+Architecture: all
+Multi-Arch: foreign
+Pre-Depends: dbconfig-mysql, php-mysql
+Depends: ${misc:Depends}, rb-webhook-acceptor
+Conflicts: rb-webhook-acceptor-sqlite, rb-webhook-acceptor-pgsql
+Suggests: mariadb-server
+Description: MariaDB/MySQL database for the RB webhook acceptor
+ Mandatory dependencies to run rb-webhook-acceptor on MariaDB or MySQL.
+
+Package: rb-webhook-acceptor-pgsql
+Architecture: all
+Multi-Arch: foreign
+Pre-Depends: dbconfig-pgsql, php-pgsql
+Depends: ${misc:Depends}, rb-webhook-acceptor
+Conflicts: rb-webhook-acceptor-sqlite, rb-webhook-acceptor-mysql
+Suggests: postgresql
+Description: PostgreSQL database for the RB webhook acceptor
+ Mandatory dependencies to run rb-webhook-acceptor on PostgreSQL.

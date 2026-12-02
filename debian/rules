@@ -1,0 +1,35 @@
+#!/usr/bin/make -f
+#export DH_VERBOSE = 1
+
+PKG := rb-webhook-acceptor
+DEST := debian/$(PKG)
+
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_auto_test:
+
+override_dh_install:
+	dh_install
+	install -D -m 0644 debian/autoload.php $(DEST)/usr/share/php/$(PKG)/autoload.php
+	# entry points: Debian autoloader and configuration in /etc
+	sed -i "s|require_once __DIR__.'/../vendor/autoload.php';|require_once '/usr/share/php/$(PKG)/autoload.php';|" \
+		$(DEST)/usr/share/$(PKG)/webhook.php $(DEST)/usr/bin/$(PKG)
+	sed -i "s|App::init(__DIR__.'/../.env');|App::init('/etc/$(PKG)/.env');|" $(DEST)/usr/share/$(PKG)/webhook.php
+	sed -i "s|dirname(__DIR__).'/.env'|'/etc/$(PKG)/.env'|" $(DEST)/usr/bin/$(PKG)
+	sed -i -e "s|require_once __DIR__.'/vendor/autoload.php';|require_once '/usr/share/php/$(PKG)/autoload.php';|" \
+		-e "s|App::init(__DIR__.'/.env');|App::init('/etc/$(PKG)/.env');|" \
+		$(DEST)/usr/lib/$(PKG)/phinx-adapter.php
+	chmod 0755 $(DEST)/usr/bin/$(PKG)
+	# .env template for dbconfig-common, one copy per database backend package
+	for backend in sqlite mysql pgsql; do \
+		install -D -m 0644 debian/conf/.env.template debian/$(PKG)-$$backend/usr/lib/$(PKG)/.env.template; \
+	done
+	# a server database is addressed by its name, SQLite by the file path kept in the template
+	sed -i 's|^DB_DATABASE=.*|DB_DATABASE=_DBC_DBNAME_|' debian/$(PKG)-mysql/usr/lib/$(PKG)/.env.template debian/$(PKG)-pgsql/usr/lib/$(PKG)/.env.template
+
+override_dh_installsystemd:
+	dh_installsystemd -prb-webhook-acceptor --name=rb-webhook-fetch rb-webhook-fetch.timer
+	dh_installsystemd -prb-webhook-acceptor --name=rb-webhook-fetch --no-enable --no-start rb-webhook-fetch.service

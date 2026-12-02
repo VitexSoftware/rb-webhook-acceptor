@@ -1,0 +1,13 @@
+[Unit]
+Description=Fetch transactions announced by Raiffeisenbank webhooks
+After=network-online.target mariadb.service postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+ExecStart=/usr/bin/rb-webhook-acceptor fetch
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/rb-webhook-acceptor /var/lib/dbconfig-common/sqlite3/rb-webhook-acceptor

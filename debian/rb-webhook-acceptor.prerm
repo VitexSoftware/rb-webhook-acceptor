@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ] && [ -e /usr/share/apache2/apache2-maintscript-helper ]; then
+    . /usr/share/apache2/apache2-maintscript-helper
+    apache2_invoke disconf rb-webhook-acceptor || true
+fi
+
+if [ -f /usr/share/dbconfig-common/dpkg/prerm ]; then
+    . /usr/share/debconf/confmodule
+    . /usr/share/dbconfig-common/dpkg/prerm
+    dbc_go rb-webhook-acceptor "$@"
+fi
+
+#DEBHELPER#
+
+exit 0
