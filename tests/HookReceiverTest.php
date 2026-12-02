@@ -59,6 +59,18 @@ final class HookReceiverTest extends DatabaseTestCase
         $this->assertSame(['second', 'main'], $apps);
     }
 
+    public function testAppCannotTriggerAnotherAppsAccount(): void
+    {
+        $this->seedAccount(); // account belongs to app "main"
+        $foreignToken = $this->registry->addApp('foreign', 'client-id-2');
+
+        $result = $this->receiver()->handle('POST', $foreignToken, self::BODY);
+
+        $this->assertSame(200, $result->status);
+        $this->assertSame('unknown_account', $result->state);
+        $this->assertSame(0, $this->rows('rb_notification', "state = 'pending'"));
+    }
+
     public function testDisabledAppIsRejected(): void
     {
         [$token] = $this->seedAccount();

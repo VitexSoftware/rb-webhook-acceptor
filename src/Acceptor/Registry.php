@@ -225,10 +225,17 @@ final class Registry
     /**
      * @return null|array<string, mixed>
      */
-    public function account(string $accountNumber, string $currency): ?array
+    public function account(string $accountNumber, string $currency, ?int $appId = null): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM rb_account WHERE account_number = ? AND currency = ?');
-        $stmt->execute([$accountNumber, strtoupper($currency)]);
+        if ($appId === null) {
+            $stmt = $this->pdo->prepare('SELECT * FROM rb_account WHERE account_number = ? AND currency = ?');
+            $stmt->execute([$accountNumber, strtoupper($currency)]);
+        } else {
+            // only an account read through one of this app's certificates
+            $stmt = $this->pdo->prepare('SELECT a.* FROM rb_account a JOIN rb_certificate c ON c.id = a.certificate_id WHERE a.account_number = ? AND a.currency = ? AND c.app_id = ?');
+            $stmt->execute([$accountNumber, strtoupper($currency), $appId]);
+        }
+
         $row = $stmt->fetch();
 
         return $row === false ? null : $row;

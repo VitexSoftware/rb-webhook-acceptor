@@ -70,7 +70,7 @@ final class HookReceiver
 
         $accountNumber = $payload['accountNumber'];
         $currency = strtoupper($payload['currencyId']);
-        $account = $this->registry->account($accountNumber, $currency);
+        $account = $this->registry->account($accountNumber, $currency, (int) $app['id']);
 
         // An unknown account still gets 200: the bank must not keep retrying a call we
         // cannot serve yet. `account:sync` resolves it once the certificate is registered.

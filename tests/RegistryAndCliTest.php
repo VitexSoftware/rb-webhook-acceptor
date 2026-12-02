@@ -105,6 +105,20 @@ final class RegistryAndCliTest extends DatabaseTestCase
         $this->assertStringNotContainsString('secret', $output);
     }
 
+    public function testSyncResolvesOnlyNotificationsOfTheCertificatesApp(): void
+    {
+        $source = new FakeTransactionSource([], [['accountNumber' => '1234567890', 'currency' => 'CZK']]);
+        $this->registry->addApp('main', 'client-id-1');
+        $this->registry->addCertificate('main', self::testCertificate());
+        $foreignToken = $this->registry->addApp('foreign', 'client-id-2');
+        (new HookReceiver($this->pdo, $this->registry))->handle('POST', $foreignToken, '{"accountNumber":"1234567890","currencyId":"CZK"}');
+
+        [$code] = $this->cli($source, ['account:sync', 'main']);
+
+        $this->assertSame(0, $code);
+        $this->assertSame(1, $this->rows('rb_notification', "state = 'unknown_account' AND account_id IS NULL"));
+    }
+
     public function testCliUsageErrors(): void
     {
         [$code] = $this->cli(new FakeTransactionSource(), ['app:add', 'only-name']);

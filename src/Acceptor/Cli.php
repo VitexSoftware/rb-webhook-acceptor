@@ -258,8 +258,8 @@ final class Cli
 
             foreach ($accounts as $account) {
                 $accountId = $this->registry->upsertAccount((int) $row['id'], $account['accountNumber'], $account['currency']);
-                $resolved = $this->pdo->prepare("UPDATE rb_notification SET account_id = ?, state = 'pending' WHERE state = 'unknown_account' AND account_number = ? AND currency = ?");
-                $resolved->execute([$accountId, $account['accountNumber'], $account['currency']]);
+                $resolved = $this->pdo->prepare("UPDATE rb_notification SET account_id = ?, state = 'pending' WHERE state = 'unknown_account' AND account_number = ? AND currency = ? AND app_id = ?");
+                $resolved->execute([$accountId, $account['accountNumber'], $account['currency'], (int) $certificateRow['app_id']]);
                 $this->say(sprintf('%s %s  →  %s%s', $account['accountNumber'], $account['currency'], Registry::serverUrl($account['accountNumber'], $account['currency']), $resolved->rowCount() ? '  ('.$resolved->rowCount().' waiting notifications resolved)' : ''));
             }
         }
