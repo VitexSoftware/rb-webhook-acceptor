@@ -76,6 +76,9 @@ final class Cli
                 'cert:remove' => $this->certRemove($args),
                 'account:sync' => $this->accountSync($args),
                 'account:list' => $this->table($this->registry->accounts()),
+                'secret:add' => $this->secretAdd($args),
+                'secret:list' => $this->secretList($args),
+                'secret:remove' => $this->secretRemove($args),
                 'notification:list' => $this->notificationList(),
                 'fetch' => $this->fetch(),
                 default => $this->help(),
@@ -105,6 +108,11 @@ final class Cli
               cert:remove <id>                   remove a certificate and its accounts
               account:sync [app]                 discover accounts reachable through the certificates
               account:list                       list accounts and their MultiFlexi server_url
+              secret:add <consumerId> <app> [secret] [expires-at]
+                                                 store a Webhook 2.0 HMAC secret (prompted when omitted);
+                                                 the bank shows it only once when the consumer is created
+              secret:list [consumerId]           list stored secrets and their expiry
+              secret:remove <id>                 remove a stored secret
               notification:list                  last 50 webhook calls
               fetch                              process pending notifications now
             HELP);
@@ -267,9 +275,79 @@ final class Cli
         return $result;
     }
 
+    /**
+     * @param list<string> $args
+     */
+    private function secretAdd(array $args): int
+    {
+        [$consumerId, $app] = self::need($args, 2, 'secret:add <consumerId> <app> [secret] [expires-at]');
+        $secret = $args[2] ?? '';
+
+        if ($secret === '') {
+            $fromEnv = getenv('RB_WEBHOOK_SECRET');
+            $secret = \is_string($fromEnv) && $fromEnv !== '' ? $fromEnv : ($this->askSecret)('Webhook 2.0 secret: ');
+        }
+
+        $expiresAt = $args[3] ?? null;
+
+        if ($expiresAt !== null) {
+            try {
+                $expiresAt = (new \DateTimeImmutable($expiresAt))->format('Y-m-d H:i:s');
+            } catch (\Exception) {
+                throw new \InvalidArgumentException('Invalid expiry date: '.$args[3]);
+            }
+        }
+
+        $row = $this->registry->addWebhookSecret($consumerId, $app, $secret, $expiresAt);
+        $this->say('Webhook secret #'.$row['id'].' stored for consumer '.$consumerId.($expiresAt === null ? '.' : ', valid until '.$expiresAt.'.'));
+
+        return 0;
+    }
+
+    /**
+     * @param list<string> $args
+     */
+    private function secretList(array $args): int
+    {
+        $rows = $this->registry->webhookSecrets($args[0] ?? null);
+        $now = new \DateTimeImmutable();
+        $soon = $now->modify('+14 days');
+
+        foreach ($rows as &$row) {
+            $row['warning'] = '';
+            unset($row['created']);
+
+            if ($row['expires_at'] === null) {
+                continue;
+            }
+
+            $expires = new \DateTimeImmutable((string) $row['expires_at']);
+
+            if ($expires < $now) {
+                $row['warning'] = 'EXPIRED';
+            } elseif ($expires < $soon) {
+                $row['warning'] = 'expires soon - create a new secret in the portal';
+            }
+        }
+
+        return $this->table($rows);
+    }
+
+    /**
+     * @param list<string> $args
+     */
+    private function secretRemove(array $args): int
+    {
+        [$id] = self::need($args, 1, 'secret:remove <id>');
+        $this->registry->removeWebhookSecret((int) $id);
+        $this->say('Webhook secret #'.$id.' removed.');
+
+        return 0;
+    }
+
     private function notificationList(): int
     {
-        return $this->table($this->pdo->query('SELECT n.id, a.name AS app, n.account_number, n.currency, n.received_at, n.state, n.attempts, n.last_error FROM rb_notification n JOIN rb_app a ON a.id = n.app_id ORDER BY n.id DESC LIMIT 50')->fetchAll());
+        return $this->table($this->pdo->query('SELECT n.id, a.name AS app, n.account_number, n.currency, n.source, n.movement_id, n.received_at, n.state, n.attempts, n.last_error FROM rb_notification n JOIN rb_app a ON a.id = n.app_id ORDER BY n.id DESC LIMIT 50')->fetchAll());
     }
 
     private function fetch(): int

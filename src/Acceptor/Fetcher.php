@@ -149,11 +149,14 @@ final class Fetcher
         );
 
         $created = 0;
+        $webhooks = $this->pendingWebhooks((int) $account['id']);
         $this->pdo->beginTransaction();
 
         try {
             foreach ($transactions as $transaction) {
-                if ($this->storeTransaction($account, $transaction)) {
+                $entryReference = (string) ($transaction['entryReference'] ?? '');
+
+                if ($this->storeTransaction($account, $transaction, $webhooks[$entryReference] ?? null)) {
                     ++$created;
                 }
             }
@@ -174,10 +177,11 @@ final class Fetcher
     /**
      * Store one transaction unless it was stored before; true when a change event was created.
      *
-     * @param array<string, mixed> $account
-     * @param array<string, mixed> $transaction
+     * @param array<string, mixed>      $account
+     * @param array<string, mixed>      $transaction
+     * @param null|array<string, mixed> $webhook     movement of a Webhook 2.0 notification for this transaction
      */
-    private function storeTransaction(array $account, array $transaction): bool
+    private function storeTransaction(array $account, array $transaction, ?array $webhook = null): bool
     {
         $entryReference = (string) ($transaction['entryReference'] ?? '');
 
@@ -207,6 +211,10 @@ final class Fetcher
             'transaction' => $transaction,
         ];
 
+        if ($webhook !== null) {
+            $context['webhook'] = $webhook;
+        }
+
         $this->pdo->prepare('INSERT INTO changes_cache (inversion, recordid, evidence, operation, externalids, source, target, document_uri, context) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([
                 $inversion,
@@ -221,6 +229,29 @@ final class Fetcher
             ]);
 
         return true;
+    }
+
+    /**
+     * Movement payloads of pending Webhook 2.0 notifications, indexed by movement id
+     * (= entryReference of the transaction list).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function pendingWebhooks(int $accountId): array
+    {
+        $stmt = $this->pdo->prepare("SELECT movement_id, payload FROM rb_notification WHERE account_id = ? AND state = 'pending' AND movement_id IS NOT NULL AND payload IS NOT NULL");
+        $stmt->execute([$accountId]);
+        $webhooks = [];
+
+        foreach ($stmt->fetchAll() as $row) {
+            $decoded = json_decode((string) $row['payload'], true);
+
+            if (\is_array($decoded) && \is_array($decoded['payload'] ?? null)) {
+                $webhooks[(string) $row['movement_id']] = $decoded['payload'];
+            }
+        }
+
+        return $webhooks;
     }
 
     private function housekeeping(): void

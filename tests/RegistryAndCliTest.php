@@ -119,6 +119,41 @@ final class RegistryAndCliTest extends DatabaseTestCase
         $this->assertSame(1, $this->rows('rb_notification', "state = 'unknown_account' AND account_id IS NULL"));
     }
 
+    public function testWebhookSecretsAreEncryptedAndManagedByCli(): void
+    {
+        $this->registry->addApp('main', 'client-id-1');
+        $source = new FakeTransactionSource();
+
+        [$code, $output] = $this->cli($source, ['secret:add', 'consumer-1', 'main', 'topsecret', '2026-12-31']);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('consumer-1', $output);
+        $this->assertStringNotContainsString('topsecret', $output);
+
+        $stored = (string) $this->pdo->query('SELECT secret FROM rb_webhook_secret')->fetchColumn();
+        $this->assertStringNotContainsString('topsecret', $stored);
+        $this->assertSame('topsecret', $this->registry->webhookSecretsForConsumer('consumer-1')[0]['secret']);
+
+        [$code, $output] = $this->cli($source, ['secret:list']);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('consumer-1', $output);
+        $this->assertStringNotContainsString('topsecret', $output);
+
+        [$code] = $this->cli($source, ['secret:remove', '1']);
+        $this->assertSame(0, $code);
+        $this->assertSame(0, $this->rows('rb_webhook_secret'));
+    }
+
+    public function testExpiredSecretIsListedButNotUsed(): void
+    {
+        $this->registry->addApp('main', 'client-id-1');
+        $this->registry->addWebhookSecret('consumer-1', 'main', 'topsecret', '2020-01-01 00:00:00');
+
+        [$code, $output] = $this->cli(new FakeTransactionSource(), ['secret:list']);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('EXPIRED', $output);
+        $this->assertSame([], $this->registry->webhookSecretsForConsumer('consumer-1'));
+    }
+
     public function testCliUsageErrors(): void
     {
         [$code] = $this->cli(new FakeTransactionSource(), ['app:add', 'only-name']);

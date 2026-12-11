@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace VitexSoftware\Raiffeisenbank\Acceptor\Test;
 
 use VitexSoftware\Raiffeisenbank\Acceptor\HookReceiver;
+use VitexSoftware\Raiffeisenbank\Acceptor\Signature;
 
 final class HookReceiverTest extends DatabaseTestCase
 {
@@ -114,6 +115,99 @@ final class HookReceiverTest extends DatabaseTestCase
 
         $this->assertSame(403, $this->receiver()->handle('POST', $token, self::BODY, '10.0.0.1', ['192.0.2.10'])->status);
         $this->assertSame(200, $this->receiver()->handle('POST', $token, self::BODY, '192.0.2.10', ['192.0.2.10'])->status);
+    }
+
+    public function testWebhook2MovementIsStoredWithEventAndPayload(): void
+    {
+        $this->seedWebhook2();
+        $body = self::webhook2Body();
+        $result = $this->receiveWebhook2($body);
+
+        $this->assertSame(200, $result->status);
+        $this->assertSame('pending', $result->state);
+
+        $row = $this->pdo->query('SELECT * FROM rb_notification')->fetch();
+        $this->assertSame('evt-1', $row['event_id']);
+        $this->assertSame('att-1', $row['attempt_id']);
+        $this->assertSame('A1', $row['movement_id']);
+        $this->assertSame('v2', $row['source']);
+        $this->assertSame($body, $row['payload']);
+        $this->assertNotNull($row['account_id']);
+    }
+
+    public function testWebhook2RetryWithSameEventIdIsIgnored(): void
+    {
+        $this->seedWebhook2();
+        $this->receiveWebhook2(self::webhook2Body());
+        $result = $this->receiveWebhook2(self::webhook2Body(attemptId: 'att-2'));
+
+        $this->assertSame(200, $result->status);
+        $this->assertSame('duplicate', $result->state);
+        $this->assertSame(1, $this->rows('rb_notification'));
+    }
+
+    public function testWebhook2RejectsWrongSignatureAndStaleTimestamp(): void
+    {
+        $this->seedWebhook2();
+        $body = self::webhook2Body();
+        $stale = (int) floor(microtime(true) * 1000) - (Signature::MAX_AGE_SECONDS * 1000) - 1;
+
+        $this->assertSame(401, $this->receiveWebhook2($body, 'wrong-secret')->status);
+        $this->assertSame(401, $this->receiveWebhook2($body, null, $stale)->status);
+        $this->assertSame(0, $this->rows('rb_notification'));
+    }
+
+    public function testWebhook2RejectsMissingHeadersAndUnknownConsumer(): void
+    {
+        $this->seedWebhook2();
+        $body = self::webhook2Body();
+
+        $this->assertSame(400, (new HookReceiver($this->pdo, $this->registry))->handle('POST', '', $body)->status);
+        $this->assertSame(401, $this->receiveWebhook2($body, null, null, 'unknown-consumer')->status);
+        $this->assertSame(0, $this->rows('rb_notification'));
+    }
+
+    public function testExpiredWebhookSecretIsNotUsed(): void
+    {
+        $this->seedAccount();
+        $this->registry->addWebhookSecret(self::WEBHOOK_CONSUMER, 'main', self::WEBHOOK_SECRET, '2020-01-01 00:00:00');
+
+        $this->assertSame(401, $this->receiveWebhook2(self::webhook2Body())->status);
+        $this->assertSame(0, $this->rows('rb_notification'));
+    }
+
+    public function testWebhook2UnknownAccountAnswers200AndWaits(): void
+    {
+        $this->seedWebhook2();
+        $result = $this->receiveWebhook2(self::webhook2Body(accountNumber: '999'));
+
+        $this->assertSame(200, $result->status);
+        $this->assertSame('unknown_account', $result->state);
+        $this->assertSame(1, $this->rows('rb_notification', "state = 'unknown_account' AND account_id IS NULL"));
+    }
+
+    public function testWebhook2MatchesStoredPrefixedAccountNumber(): void
+    {
+        $this->seedWebhook2('000609-1234567890');
+
+        $this->assertSame('pending', $this->receiveWebhook2(self::webhook2Body())->state);
+    }
+
+    public function testWebhook2MatchesPrefixedWebhookToPlainAccountNumber(): void
+    {
+        $this->seedWebhook2();
+
+        $this->assertSame('pending', $this->receiveWebhook2(self::webhook2Body(prefix: '000609'))->state);
+    }
+
+    public function testWebhook2MalformedMovementAndEventTypeAreRejected(): void
+    {
+        $this->seedWebhook2();
+        $malformed = '{"meta":{"eventId":"evt-2","eventType":"ACCOUNT_MOVEMENT"},"payload":{"movementId":"A1","bbanAccount":{"accountNumber":"1234567890"}}}';
+
+        $this->assertSame(400, $this->receiveWebhook2($malformed)->status);
+        $this->assertSame(400, $this->receiveWebhook2(str_replace('ACCOUNT_MOVEMENT', 'OTHER', self::webhook2Body(eventId: 'evt-3')))->status);
+        $this->assertSame(0, $this->rows('rb_notification'));
     }
 
     private function receiver(): HookReceiver

@@ -167,6 +167,22 @@ final class FetcherTest extends DatabaseTestCase
         }
     }
 
+    public function testWebhook2MovementIsMergedIntoTheChangeEvent(): void
+    {
+        $this->seedWebhook2();
+        $this->assertSame(200, $this->receiveWebhook2(self::webhook2Body(movementId: 'A1'))->status);
+        $source = new FakeTransactionSource([FakeTransactionSource::transaction('A1'), FakeTransactionSource::transaction('A2')]);
+
+        $this->assertSame(2, $this->fetcher($source)->processPending());
+
+        $contexts = $this->pdo->query('SELECT context FROM changes_cache ORDER BY inversion')->fetchAll(\PDO::FETCH_COLUMN);
+        $withWebhook = json_decode((string) $contexts[0], true);
+        $this->assertSame('A1', $withWebhook['webhook']['movementId']);
+        $this->assertSame('BOOKED', $withWebhook['webhook']['status']);
+        $withoutWebhook = json_decode((string) $contexts[1], true);
+        $this->assertArrayNotHasKey('webhook', $withoutWebhook);
+    }
+
     private function notify(string $token): void
     {
         $this->assertSame(200, (new HookReceiver($this->pdo, $this->registry))->handle('POST', $token, self::BODY)->status);

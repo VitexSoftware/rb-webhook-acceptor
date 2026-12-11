@@ -38,8 +38,18 @@ if ($method === 'GET') {
 // shipped Apache configuration also copies it to REDIRECT_HTTP_AUTHORIZATION.
 $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
 
-if ($authorization === '' && \function_exists('getallheaders')) {
+$headers = [];
+
+foreach ($_SERVER as $name => $value) {
+    if (str_starts_with($name, 'HTTP_')) {
+        $headers[strtolower(str_replace('_', '-', substr($name, 5)))] = (string) $value;
+    }
+}
+
+if (\function_exists('getallheaders')) {
     foreach (getallheaders() as $name => $value) {
+        $headers[strtolower($name)] = (string) $value;
+
         if (strcasecmp($name, 'Authorization') === 0) {
             $authorization = $value;
         }
@@ -55,6 +65,7 @@ try {
         (string) file_get_contents('php://input', false, null, 0, HookReceiver::MAX_BODY_BYTES + 1),
         $_SERVER['REMOTE_ADDR'] ?? null,
         App::allowedIps(),
+        $headers,
     );
 } catch (\Throwable $exception) {
     error_log('rb-webhook-acceptor: '.$exception->getMessage());

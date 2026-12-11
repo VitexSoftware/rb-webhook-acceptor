@@ -201,6 +201,87 @@ final class Registry
     }
 
     /**
+     * Store a Webhook 2.0 HMAC secret (encrypted: verification needs the plaintext).
+     *
+     * @return array<string, mixed> secret metadata without the secret itself
+     */
+    public function addWebhookSecret(string $consumerId, string $appName, string $secret, ?string $expiresAt = null): array
+    {
+        $consumerId = trim($consumerId);
+        $secret = trim($secret);
+
+        if ($consumerId === '' || $secret === '') {
+            throw new \InvalidArgumentException('consumer id and secret must not be empty');
+        }
+
+        $app = $this->requireApp($appName);
+        $this->pdo->prepare('INSERT INTO rb_webhook_secret (consumer_id, app_id, secret, expires_at) VALUES (?, ?, ?, ?)')
+            ->execute([$consumerId, $app['id'], $this->requireCrypto()->encrypt($secret), $expiresAt]);
+
+        return $this->webhookSecretById((int) $this->pdo->lastInsertId());
+    }
+
+    public function removeWebhookSecret(int $id): void
+    {
+        $this->pdo->prepare('DELETE FROM rb_webhook_secret WHERE id = ?')->execute([$id]);
+    }
+
+    /**
+     * @return array<string, mixed> secret metadata without the secret itself
+     */
+    public function webhookSecretById(int $id): array
+    {
+        $stmt = $this->pdo->prepare('SELECT s.id, s.consumer_id, a.name AS app, s.expires_at, s.created FROM rb_webhook_secret s JOIN rb_app a ON a.id = s.app_id WHERE s.id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+
+        if ($row === false) {
+            throw new \InvalidArgumentException('Unknown webhook secret #'.$id);
+        }
+
+        return $row;
+    }
+
+    /**
+     * @return list<array<string, mixed>> secrets without their values
+     */
+    public function webhookSecrets(?string $consumerId = null): array
+    {
+        $sql = 'SELECT s.id, s.consumer_id, a.name AS app, s.expires_at, s.created FROM rb_webhook_secret s JOIN rb_app a ON a.id = s.app_id';
+        $params = [];
+
+        if ($consumerId !== null) {
+            $sql .= ' WHERE s.consumer_id = ?';
+            $params[] = $consumerId;
+        }
+
+        $stmt = $this->pdo->prepare($sql.' ORDER BY s.id');
+        $stmt->execute($params);
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Non-expired secrets of a consumer, decrypted for HMAC verification.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function webhookSecretsForConsumer(string $consumerId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT s.id, s.app_id, s.secret, s.expires_at FROM rb_webhook_secret s WHERE s.consumer_id = ? AND (s.expires_at IS NULL OR s.expires_at > ?) ORDER BY s.id');
+        $stmt->execute([$consumerId, Database::now()]);
+        $crypto = $this->requireCrypto();
+        $rows = [];
+
+        foreach ($stmt->fetchAll() as $row) {
+            $row['secret'] = $crypto->decrypt((string) $row['secret']);
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
      * Make sure the account exists and belongs to the certificate; returns its id.
      */
     public function upsertAccount(int $certificateId, string $accountNumber, string $currency): int
@@ -236,6 +317,65 @@ final class Registry
             $stmt->execute([$accountNumber, strtoupper($currency), $appId]);
         }
 
+        $row = $stmt->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * Account from a Webhook 2.0 bbanAccount (prefix and number are sent separately).
+     *
+     * The stored number may be the plain account number or a prefixed form (the
+     * Premium API returns the prefix as a separate field), so every usual spelling
+     * is tried before matching a stored prefixed number by its suffix.
+     *
+     * @return null|array<string, mixed>
+     */
+    public function accountByBban(?string $prefix, string $accountNumber, string $currency, ?int $appId = null): ?array
+    {
+        $currency = strtoupper($currency);
+        $candidates = [$accountNumber];
+
+        if ($prefix !== null && $prefix !== '') {
+            $candidates[] = $prefix.'-'.$accountNumber;
+            $candidates[] = $prefix.$accountNumber;
+
+            if (ltrim($prefix, '0') !== '' && ltrim($prefix, '0') !== $prefix) {
+                $candidates[] = ltrim($prefix, '0').'-'.$accountNumber;
+            }
+        }
+
+        $sql = 'SELECT a.* FROM rb_account a JOIN rb_certificate c ON c.id = a.certificate_id WHERE a.currency = ? AND a.account_number IN ('.implode(', ', array_fill(0, \count($candidates), '?')).')';
+        $params = array_merge([$currency], $candidates);
+
+        if ($appId !== null) {
+            $sql .= ' AND c.app_id = ?';
+            $params[] = $appId;
+        }
+
+        $stmt = $this->pdo->prepare($sql.' ORDER BY a.id');
+        $stmt->execute($params);
+        $row = $stmt->fetch();
+
+        if ($row !== false) {
+            return $row;
+        }
+
+        if ($prefix !== null && $prefix !== '') {
+            return null;
+        }
+
+        // stored as <prefix>-<number> although the webhook sent only the number
+        $sql = 'SELECT a.* FROM rb_account a JOIN rb_certificate c ON c.id = a.certificate_id WHERE a.currency = ? AND a.account_number LIKE ?';
+        $params = [$currency, '%-'.$accountNumber];
+
+        if ($appId !== null) {
+            $sql .= ' AND c.app_id = ?';
+            $params[] = $appId;
+        }
+
+        $stmt = $this->pdo->prepare($sql.' ORDER BY a.id');
+        $stmt->execute($params);
         $row = $stmt->fetch();
 
         return $row === false ? null : $row;
